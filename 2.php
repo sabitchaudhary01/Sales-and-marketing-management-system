@@ -1,12 +1,15 @@
 
 <?php
-// Database connection details
-$servername = "localhost";
-$username = "root";
-$password = "";
-$database = "project_gobardiha_farming_company";
+// ==========================================
+// DATABASE CONNECTION
+// ==========================================
 
-// Connect to database
+$servername = "localhost";
+$username   = "root";
+$password   = "";
+$database   = "project_gobardiha_farming_company";
+
+// Connect to MySQL
 $conn = new mysqli(
     $servername,
     $username,
@@ -14,58 +17,110 @@ $conn = new mysqli(
     $database
 );
 
+// Check database connection
 if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+    die("Database Connection Failed: " . $conn->connect_error);
 }
 
-// Admin username
+$conn->set_charset("utf8mb4");
+
+// ==========================================
+// INITIAL ADMIN DETAILS
+// ==========================================
+
 $adminUsername = "admin";
 
-// Enter password securely in terminal
-if (PHP_SAPI !== "cli") {
-    die("Run this script from the command line only.");
+// Initial admin password
+$initialAdminPassword = getenv("ADMIN_INITIAL_PASSWORD");
+
+if (
+    $initialAdminPassword === false ||
+    $initialAdminPassword === ""
+) {
+    die("Error: ADMIN_INITIAL_PASSWORD environment variable is not set.");
 }
 
-echo "Enter initial admin password: ";
-$initialAdminPassword = trim(fgets(STDIN));
+// ==========================================
+// CHECK IF ADMIN ALREADY EXISTS
+// ==========================================
 
-if ($initialAdminPassword === "") {
-    die("Password cannot be empty.");
+$checkQuery = "SELECT id FROM admins WHERE username = ? LIMIT 1";
+
+$checkStmt = $conn->prepare($checkQuery);
+
+if (!$checkStmt) {
+    die("Query preparation failed: " . $conn->error);
 }
 
-// Hash password
+$checkStmt->bind_param("s", $adminUsername);
+$checkStmt->execute();
+
+$result = $checkStmt->get_result();
+
+if ($result->num_rows > 0) {
+
+    echo "Admin account already exists.";
+
+    $checkStmt->close();
+    $conn->close();
+    exit();
+
+}
+
+$checkStmt->close();
+
+// ==========================================
+// HASH ADMIN PASSWORD
+// ==========================================
+
 $adminPassword = password_hash(
     $initialAdminPassword,
     PASSWORD_DEFAULT
 );
 
-// Check whether admin already exists
-$check = $conn->prepare(
-    "SELECT id FROM admins WHERE username = ?"
+if ($adminPassword === false) {
+    die("Password hashing failed.");
+}
+
+// ==========================================
+// INSERT ADMIN INTO DATABASE
+// ==========================================
+
+$insertQuery = "
+    INSERT INTO admins (username, password)
+    VALUES (?, ?)
+";
+
+$stmt = $conn->prepare($insertQuery);
+
+if (!$stmt) {
+    die("Insert preparation failed: " . $conn->error);
+}
+
+$stmt->bind_param(
+    "ss",
+    $adminUsername,
+    $adminPassword
 );
 
-$check->bind_param("s", $adminUsername);
-$check->execute();
-$result = $check->get_result();
-
-if ($result->num_rows > 0) {
-    die("Admin account already exists.");
-}
-
-$check->close();
-
-// Insert admin
-$query = "INSERT INTO admins (username, password) VALUES (?, ?)";
-
-$stmt = $conn->prepare($query);
-$stmt->bind_param("ss", $adminUsername, $adminPassword);
-
+// Execute query
 if ($stmt->execute()) {
-    echo "\nAdmin user created successfully.";
+
+    echo "<h2>Admin Account Created Successfully!</h2>";
+    echo "<p>Username: admin</p>";
+    echo "<p>Password: Your configured initial password</p>";
+
 } else {
-    echo "\nError creating admin user: " . $stmt->error;
+
+    echo "Error creating admin: " . $stmt->error;
+
 }
+
+// ==========================================
+// CLOSE CONNECTION
+// ==========================================
 
 $stmt->close();
 $conn->close();
+
 ?>
